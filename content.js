@@ -25,7 +25,7 @@
     if (serviceId.startsWith('1205')) return 'character';
 
     // 2. DOM Field Element Check
-    if (document.getElementById('54228') || document.getElementById('41813')) return 'ncl_bihar';
+    if (document.getElementById('54228') || document.getElementById('41813') || document.getElementById('41827') || document.getElementById('41855_1')) return 'ncl_bihar';
     if (document.getElementById('60091') || document.getElementById('60094')) return 'central_ncl';
     if (document.getElementById('67538') || document.getElementById('67520')) return 'ews';
     if (document.getElementById('78250') || document.getElementById('17287')) return 'residence';
@@ -34,8 +34,8 @@
     if (document.getElementById('90876') || document.getElementById('90881')) return 'character';
 
     // 3. Keyword/Title Check
-    if (pageText.includes('govt. of bihar') && (pageText.includes('non creamy') || pageText.includes('क्रीमीलेयर'))) return 'ncl_bihar';
-    if (pageText.includes('govt. of india') && (pageText.includes('non creamy') || pageText.includes('क्रीमीलेयर'))) return 'central_ncl';
+    if ((pageText.includes('govt. of bihar') || pageText.includes('government of bihar')) && (pageText.includes('non creamy') || pageText.includes('non-creamy') || pageText.includes('क्रीमीलेयर'))) return 'ncl_bihar';
+    if ((pageText.includes('govt. of india') || pageText.includes('government of india')) && (pageText.includes('non creamy') || pageText.includes('non-creamy') || pageText.includes('क्रीमीलेयर'))) return 'central_ncl';
     if (pageText.includes('economically weaker') || pageText.includes('आर्थिक रूप से कमजोर') || title.includes('economically weaker')) return 'ews';
     if (title.includes('residence') || pageText.includes('निवास प्रमाण-पत्र')) return 'residence';
     if (title.includes('income') || pageText.includes('आय प्रमाण-पत्र')) return 'income';
@@ -147,21 +147,27 @@
       resDiv.textContent = '';
 
       chrome.storage.local.get('profiles', async (data) => {
-        const profile = (data.profiles || []).find(p => p.id === profileId);
-        if (!profile) {
-          resDiv.textContent = 'Profile not found';
+        try {
+          const profile = (data.profiles || []).find(p => p.id === profileId);
+          if (!profile) {
+            resDiv.textContent = 'Profile not found';
+            resDiv.className = 'rtps-af-result rtps-af-result-error';
+            return;
+          }
+
+          const currentForm = detectFormType() || detectedForm;
+          detectedForm = currentForm;
+          const result = await window.RTPSAutoFill.fillForm(profile, currentForm);
+
+          resDiv.textContent = result.message;
+          resDiv.className = result.success ? 'rtps-af-result rtps-af-result-success' : 'rtps-af-result rtps-af-result-error';
+        } catch (err) {
+          resDiv.textContent = '❌ Fill error: ' + (err && err.message ? err.message : 'Unknown error');
+          resDiv.className = 'rtps-af-result rtps-af-result-error';
+        } finally {
           fillBtn.disabled = false;
           fillBtn.textContent = 'Fill Form';
-          return;
         }
-
-        const currentForm = detectedForm || detectFormType();
-        const result = await window.RTPSAutoFill.fillForm(profile, currentForm);
-
-        resDiv.textContent = result.message;
-        resDiv.className = result.success ? 'rtps-af-result rtps-af-result-success' : 'rtps-af-result rtps-af-result-error';
-        fillBtn.disabled = false;
-        fillBtn.textContent = 'Fill Form';
       });
     });
 
@@ -175,27 +181,32 @@
       capBtn.textContent = 'Capturing...';
       resDiv.textContent = '';
 
-      const selectedId = select ? select.value : null;
-      const result = await window.RTPSAutoFill.captureForm(selectedId);
+      try {
+        const selectedId = select ? select.value : null;
+        const result = await window.RTPSAutoFill.captureForm(selectedId);
 
-      resDiv.textContent = result.message;
-      resDiv.className = result.success ? 'rtps-af-result rtps-af-result-success' : 'rtps-af-result rtps-af-result-warn';
+        resDiv.textContent = result.message;
+        resDiv.className = result.success ? 'rtps-af-result rtps-af-result-success' : 'rtps-af-result rtps-af-result-warn';
 
-      capBtn.disabled = false;
-      capBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-          <circle cx="12" cy="13" r="4"/>
-        </svg>
-        Capture Data
-      `;
-
-      if (result.success && result.profile) {
-        loadProfilesToSelect(result.profile.id);
-        document.getElementById('rtps-af-fill-btn').disabled = false;
-        try {
-          chrome.runtime.sendMessage({ action: 'profilesUpdated', profile: result.profile }).catch(() => {});
-        } catch (e) {}
+        if (result.success && result.profile) {
+          loadProfilesToSelect(result.profile.id);
+          document.getElementById('rtps-af-fill-btn').disabled = false;
+          try {
+            chrome.runtime.sendMessage({ action: 'profilesUpdated', profile: result.profile }).catch(() => {});
+          } catch (e) {}
+        }
+      } catch (err) {
+        resDiv.textContent = '❌ Capture error: ' + (err && err.message ? err.message : 'Unknown error');
+        resDiv.className = 'rtps-af-result rtps-af-result-error';
+      } finally {
+        capBtn.disabled = false;
+        capBtn.innerHTML = `
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+          Capture Data
+        `;
       }
     });
 

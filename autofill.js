@@ -64,8 +64,8 @@ window.RTPSAutoFill = (function() {
       father_hi: '41823',
       mother_en: '41822',
       mother_hi: '41824',
-      husband_en: '64988',
-      husband_hi: '64989',
+      husband_en: '41951',
+      husband_hi: '41952',
       mobile: '41825',
       email: '41826',
       // Annual Income
@@ -244,8 +244,8 @@ window.RTPSAutoFill = (function() {
       father_hi: '17395',
       mother_en: '41395',
       mother_hi: '41433',
-      husband_en: '64861',
-      husband_hi: '64862',
+      husband_en: '64810',
+      husband_hi: '64811',
       mobile: '17203',
       email: '17205',
       state: '17158',
@@ -263,14 +263,14 @@ window.RTPSAutoFill = (function() {
       pin_code: '90777',
       panchayat: '56895',
       aadhaar: '17178_txt',
-      profession: '17185',
-      purpose_of_application: '17186',
-      income_govt: '17187',
-      income_agriculture: '17188',
-      income_business: '17189',
-      income_other: '17190',
-      total_income: '17166',
-      agree: '74568'
+      profession: '17207',
+      purpose_of_application: '17172',
+      income_govt: '17168',
+      income_agriculture: '17171',
+      income_business: '17169',
+      income_other: '17170',
+      total_income: '17173',
+      agree: '41398'
     },
 
     // ── 6. CASTE (ServiceId: 4650013) ──
@@ -309,7 +309,7 @@ window.RTPSAutoFill = (function() {
       caste: '41552',
       caste_serial: '41535',
       sub_caste: '17188',
-      agree: '74569',
+      agree: '41670',
       present_address_same: '91902_1'
     },
 
@@ -377,11 +377,17 @@ window.RTPSAutoFill = (function() {
     const el = document.getElementById(id);
     if (!el) return false;
 
-    // Use prototype setter for React/ServicePlus DWR compatibility
-    const setter = Object.getOwnPropertyDescriptor(
-      el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype,
-      'value'
-    )?.set;
+    if (el.tagName === 'SELECT') {
+      el.value = value;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+
+    // Use matching prototype setter so it never throws Illegal invocation
+    const proto = el.tagName === 'TEXTAREA'
+      ? window.HTMLTextAreaElement.prototype
+      : (el.tagName === 'INPUT' ? window.HTMLInputElement.prototype : null);
+    const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
 
     if (setter) setter.call(el, value);
     else el.value = value;
@@ -418,6 +424,17 @@ window.RTPSAutoFill = (function() {
       return true;
     }
     return true;
+  }
+
+  function getFieldLabel(el) {
+    if (!el) return '';
+    if (el.id) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      if (lbl && lbl.innerText) return lbl.innerText.toLowerCase();
+    }
+    const container = el.closest('.tdata, .form-group, tr');
+    const lblEl = container ? container.querySelector('label:not(.error), th, td') : null;
+    return lblEl ? lblEl.innerText.toLowerCase() : '';
   }
 
   function delay(ms) {
@@ -504,18 +521,21 @@ window.RTPSAutoFill = (function() {
       await selectDropdown(map.format, 'Hindi', 1000);
     }
 
-    // 2. Gender Radio (Male/Female/Third)
+    // 2. Gender Radio (Male/Female/Third) — check female BEFORE male because 'female'.includes('male') is true!
     if (profile.gender) {
-      const g = profile.gender.toLowerCase();
-      let rId = map.gender_third;
-      if (g.includes('male') || g.includes('पुरुष')) rId = map.gender_male;
-      else if (g.includes('female') || g.includes('स्त्री') || g.includes('महिला')) rId = map.gender_female;
-      if (clickRadio(rId)) count++;
+      const g = String(profile.gender).trim().toLowerCase();
+      let rId = null;
+      if (g.includes('female') || g.includes('स्त्री') || g.includes('महिला')) rId = map.gender_female;
+      else if (/\bmale\b/.test(g) || g.includes('पुरुष')) rId = map.gender_male;
+      else if (g.includes('third') || g.includes('तृतीय')) rId = map.gender_third;
+      if (rId && clickRadio(rId)) count++;
     }
 
-    // 3. Salutation
-    if (profile.salutation) {
-      if (await selectDropdown(map.salutation, profile.salutation, 1000)) count++;
+    // 3. Salutation — ALWAYS "कोई अभिवादन नहीं" (No prefix on any name across all forms)
+    if (map.salutation) {
+      let salOk = await selectDropdown(map.salutation, 'कोई अभिवादन नहीं', 1000);
+      if (!salOk) salOk = await selectDropdown(map.salutation, '4', 500);
+      if (salOk) count++;
     }
 
     // 4. Applicant Name (English & Hindi)
@@ -544,11 +564,22 @@ window.RTPSAutoFill = (function() {
       if (mHi) setVal(map.mother_hi, mHi);
     }
 
-    // 8. Husband's Name (if applicable)
+    // 8. Husband's Name (if applicable — skip if it holds a stale Police Station/Block value from earlier capture bug)
     if (profile.husband_en && map.husband_en) {
-      setVal(map.husband_en, profile.husband_en);
-      const hHi = profile.husband_hi || (window.transliterateToHindi ? window.transliterateToHindi(profile.husband_en) : '');
-      if (hHi && map.husband_hi) setVal(map.husband_hi, hHi);
+      const hEn = String(profile.husband_en).trim();
+      const hLow = hEn.toLowerCase();
+      const psLow = (profile.police_station || '').trim().toLowerCase();
+      const blkLow = (profile.block || '').trim().toLowerCase();
+      const isCorruptedLocation = (psLow && (hLow === psLow || hLow.includes(psLow)))
+        || (blkLow && hLow === blkLow)
+        || hLow.includes('थाना')
+        || hLow.includes('police station');
+
+      if (!isCorruptedLocation) {
+        setVal(map.husband_en, hEn);
+        const hHi = profile.husband_hi || (window.transliterateToHindi ? window.transliterateToHindi(hEn) : '');
+        if (hHi && map.husband_hi) setVal(map.husband_hi, hHi);
+      }
     }
 
     // 9. Mobile & Email
@@ -569,14 +600,17 @@ window.RTPSAutoFill = (function() {
     }
 
     // 10. Address Hierarchy (State -> District -> SubDiv -> Block)
+    let stateVal = (profile.state || 'BIHAR').trim();
+    if (stateVal === 'बिहार') stateVal = 'BIHAR';
+
     if (map.state) {
-      let stOk = await selectDropdown(map.state, profile.state || 'BIHAR', 3500);
+      let stOk = await selectDropdown(map.state, stateVal, 3500);
       if (!stOk) {
         // Fallback: search any select near State / राज्य label
         for (const s of document.querySelectorAll('select')) {
-          const lbl = s.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+          const lbl = getFieldLabel(s);
           if (lbl.includes('राज्य') || lbl.includes('state')) {
-            stOk = await selectDropdown(s.id || s.name, profile.state || 'BIHAR', 2000);
+            stOk = await selectDropdown(s.id || s.name, stateVal, 2000);
             if (stOk) break;
           }
         }
@@ -584,7 +618,7 @@ window.RTPSAutoFill = (function() {
       if (stOk) {
         count++;
         // Give ServicePlus DWR AJAX time to populate District options
-        await delay(1500);
+        await delay(1200);
       }
     }
 
@@ -592,9 +626,9 @@ window.RTPSAutoFill = (function() {
       let distOk = await selectDropdown(map.district, profile.district, 5000);
       if (!distOk) {
         for (const s of document.querySelectorAll('select')) {
-          const lbl = s.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+          const lbl = getFieldLabel(s);
           if (lbl.includes('जिला') || lbl.includes('district')) {
-            distOk = await selectDropdown(s.id || s.name, profile.district, 3000);
+            distOk = await selectDropdown(s.id || s.name, profile.district, 2500);
             if (distOk) break;
           }
         }
@@ -606,7 +640,7 @@ window.RTPSAutoFill = (function() {
           await selectDropdown(map.police_district, profile.district, 2000);
         }
         // Wait for sub-division options
-        await delay(1200);
+        await delay(1000);
       }
     }
 
@@ -614,9 +648,9 @@ window.RTPSAutoFill = (function() {
       let subOk = await selectDropdown(map.subdivision, profile.subdivision, 4500);
       if (!subOk) {
         for (const s of document.querySelectorAll('select')) {
-          const lbl = s.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+          const lbl = getFieldLabel(s);
           if (lbl.includes('अनुमंडल') || lbl.includes('sub-division') || lbl.includes('subdivision')) {
-            subOk = await selectDropdown(s.id || s.name, profile.subdivision, 3000);
+            subOk = await selectDropdown(s.id || s.name, profile.subdivision, 2500);
             if (subOk) break;
           }
         }
@@ -624,7 +658,7 @@ window.RTPSAutoFill = (function() {
       if (subOk) {
         count++;
         // Wait for block options
-        await delay(1200);
+        await delay(1000);
       }
     }
 
@@ -632,9 +666,9 @@ window.RTPSAutoFill = (function() {
       let blkOk = await selectDropdown(map.block, profile.block, 4500);
       if (!blkOk) {
         for (const s of document.querySelectorAll('select')) {
-          const lbl = s.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+          const lbl = getFieldLabel(s);
           if (lbl.includes('प्रखंड') || lbl.includes('block')) {
-            blkOk = await selectDropdown(s.id || s.name, profile.block, 3000);
+            blkOk = await selectDropdown(s.id || s.name, profile.block, 2500);
             if (blkOk) break;
           }
         }
@@ -668,9 +702,9 @@ window.RTPSAutoFill = (function() {
         const allSels = document.querySelectorAll('select');
         for (const s of allSels) {
           const sId = (s.id || s.name || '').toLowerCase();
-          const sLbl = s.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+          const sLbl = getFieldLabel(s);
           if (sId.includes('panchayat') || sLbl.includes('ग्राम पंचायत') || sLbl.includes('panchayat')) {
-            if (await selectDropdown(s.id, profile.panchayat, 2500)) {
+            if (await selectDropdown(s.id || s.name, profile.panchayat, 2500)) {
               count++;
               break;
             }
@@ -687,11 +721,11 @@ window.RTPSAutoFill = (function() {
       if (setVal(map.post_office, profile.post_office)) count++;
     }
     if (profile.village && map.village_hi) {
-      const vHi = profile.village_hi || (window.RTPSTransliterate ? window.RTPSTransliterate.toHindi(profile.village) : profile.village);
+      const vHi = profile.village_hi || (window.transliterateToHindi ? window.transliterateToHindi(profile.village) : profile.village);
       setVal(map.village_hi, vHi);
     }
     if (profile.post_office && map.post_office_hi) {
-      const poHi = profile.post_office_hi || (window.RTPSTransliterate ? window.RTPSTransliterate.toHindi(profile.post_office) : profile.post_office);
+      const poHi = profile.post_office_hi || (window.transliterateToHindi ? window.transliterateToHindi(profile.post_office) : profile.post_office);
       setVal(map.post_office_hi, poHi);
     }
     if (profile.police_station && map.police_station) {
@@ -909,7 +943,7 @@ window.RTPSAutoFill = (function() {
     const pageText = (document.body ? document.body.innerText : '').toLowerCase();
 
     // 1. Detect form type by serviceId, DOM elements, or keywords
-    if (serviceId.startsWith('683') || document.getElementById('54228')) formType = 'ncl_bihar';
+    if (serviceId.startsWith('683') || document.getElementById('54228') || document.getElementById('41827')) formType = 'ncl_bihar';
     else if (serviceId.startsWith('933') || document.getElementById('60091')) formType = 'central_ncl';
     else if (serviceId.startsWith('1043') || document.getElementById('67538')) formType = 'ews';
     else if (serviceId.startsWith('463') || document.getElementById('78250')) formType = 'residence';
@@ -917,8 +951,8 @@ window.RTPSAutoFill = (function() {
     else if (serviceId.startsWith('465') || document.getElementById('17176')) formType = 'caste';
     else if (serviceId.startsWith('1205') || document.getElementById('90876')) formType = 'character';
     else {
-      if (pageText.includes('govt. of bihar') && (pageText.includes('non creamy') || pageText.includes('क्रीमीलेयर'))) formType = 'ncl_bihar';
-      else if (pageText.includes('govt. of india') && (pageText.includes('non creamy') || pageText.includes('क्रीमीलेयर'))) formType = 'central_ncl';
+      if ((pageText.includes('govt. of bihar') || pageText.includes('government of bihar')) && (pageText.includes('non creamy') || pageText.includes('non-creamy') || pageText.includes('क्रीमीलेयर'))) formType = 'ncl_bihar';
+      else if ((pageText.includes('govt. of india') || pageText.includes('government of india')) && (pageText.includes('non creamy') || pageText.includes('non-creamy') || pageText.includes('क्रीमीलेयर'))) formType = 'central_ncl';
       else if (pageText.includes('economically weaker') || pageText.includes('आर्थिक रूप से कमजोर')) formType = 'ews';
       else if (title.includes('residence') || pageText.includes('निवास प्रमाण-पत्र')) formType = 'residence';
       else if (title.includes('income') || pageText.includes('आय प्रमाण-पत्र')) formType = 'income';
@@ -935,7 +969,7 @@ window.RTPSAutoFill = (function() {
           const opt = el.options[el.selectedIndex];
           if (opt && opt.value && opt.value !== '0' && opt.value !== '-1') {
             const txt = (opt.text || '').trim();
-            if (!/^(select|--|चुनें)/i.test(txt)) return txt.split('/')[0].trim();
+            if (!/^(select|please|--|चुनें)/i.test(txt)) return txt.split('/')[0].trim();
           }
         }
         return '';
@@ -950,7 +984,7 @@ window.RTPSAutoFill = (function() {
       const opt = el.options[el.selectedIndex];
       if (!opt || !opt.value || opt.value === '0' || opt.value === '-1') return '';
       const txt = (opt.text || '').trim();
-      if (/^(select|--|चुनें)/i.test(txt)) return '';
+      if (/^(select|please|--|चुनें)/i.test(txt)) return '';
       return txt.split('/')[0].trim();
     };
 
@@ -966,10 +1000,10 @@ window.RTPSAutoFill = (function() {
     if (formType && FIELD_MAP[formType]) {
       const map = FIELD_MAP[formType];
 
-      // Gender
-      if (isChecked(map.gender_male)) captured.gender = 'Male';
-      else if (isChecked(map.gender_female)) captured.gender = 'Female';
+      // Gender (check female & third before male)
+      if (isChecked(map.gender_female)) captured.gender = 'Female';
       else if (isChecked(map.gender_third)) captured.gender = 'Third Gender';
+      else if (isChecked(map.gender_male)) captured.gender = 'Male';
 
       // Salutation
       if (map.salutation) captured.salutation = getSelectText(map.salutation) || getVal(map.salutation);
@@ -1036,6 +1070,17 @@ window.RTPSAutoFill = (function() {
       if (map.income_other) captured.income_other = getVal(map.income_other);
     }
 
+    // Universal Radio Fallback for Gender (if not yet captured)
+    if (!captured.gender) {
+      document.querySelectorAll('input[type="radio"]:checked').forEach(rad => {
+        if (captured.gender) return;
+        const lbl = ((rad.closest('label')?.innerText || '') + ' ' + getFieldLabel(rad)).toLowerCase();
+        if (lbl.includes('female') || lbl.includes('स्त्री') || lbl.includes('महिला')) captured.gender = 'Female';
+        else if (lbl.includes('third') || lbl.includes('तृतीय')) captured.gender = 'Third Gender';
+        else if (/\bmale\b/.test(lbl) || lbl.includes('पुरुष')) captured.gender = 'Male';
+      });
+    }
+
     // 3. UNIVERSAL SCANNER FOR ALL DROPDOWNS & SELECT BOXES ON THE PAGE
     // Records every selected option so no dropdown data is ever lost
     captured.captured_dropdowns = {};
@@ -1044,10 +1089,10 @@ window.RTPSAutoFill = (function() {
         const opt = sel.options[sel.selectedIndex];
         if (opt && opt.value && opt.value !== '0' && opt.value !== '-1') {
           const rawText = (opt.text || '').trim();
-          if (!/^(select|--|चुनें)/i.test(rawText)) {
+          if (!/^(select|please|--|चुनें)/i.test(rawText)) {
             const cleanText = rawText.split('/')[0].trim();
             const ident = (sel.name || sel.id || '').toLowerCase();
-            const labelText = sel.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+            const labelText = getFieldLabel(sel);
 
             captured.captured_dropdowns[sel.id || sel.name || ident] = {
               value: opt.value,
@@ -1077,7 +1122,7 @@ window.RTPSAutoFill = (function() {
       const val = (inp.value || '').trim();
       if (val && !inp.id.includes('captcha') && !inp.name?.includes('captcha') && !inp.id.includes('token') && inp.id !== 'wordVerification') {
         const ident = (inp.name || inp.id || '').toLowerCase();
-        const labelText = inp.closest('.form-group, tr, div')?.querySelector('label, th, td')?.innerText?.toLowerCase() || '';
+        const labelText = getFieldLabel(inp);
 
         if (!captured.name_en && (ident.includes('applicant_name') || labelText.includes('applicant name') || (labelText.includes('नाम') && labelText.includes('english')))) {
           captured.name_en = val;
@@ -1110,10 +1155,10 @@ window.RTPSAutoFill = (function() {
     });
 
     // Auto-transliterate Hindi names if missing
-    if (window.RTPSTransliterate) {
-      if (captured.name_en && !captured.name_hi) captured.name_hi = window.RTPSTransliterate.toHindi(captured.name_en);
-      if (captured.father_en && !captured.father_hi) captured.father_hi = window.RTPSTransliterate.toHindi(captured.father_en);
-      if (captured.mother_en && !captured.mother_hi) captured.mother_hi = window.RTPSTransliterate.toHindi(captured.mother_en);
+    if (window.transliterateToHindi) {
+      if (captured.name_en && !captured.name_hi) captured.name_hi = window.transliterateToHindi(captured.name_en);
+      if (captured.father_en && !captured.father_hi) captured.father_hi = window.transliterateToHindi(captured.father_en);
+      if (captured.mother_en && !captured.mother_hi) captured.mother_hi = window.transliterateToHindi(captured.mother_en);
     }
 
     // Safety check: Don't capture a completely empty form
@@ -1177,6 +1222,17 @@ window.RTPSAutoFill = (function() {
         }
 
         if (matchedProfile) {
+          // Clean up stale corrupted husband_en if it was previously captured from Police Station/Block
+          if (!captured.husband_en && matchedProfile.husband_en) {
+            const oldH = String(matchedProfile.husband_en).trim().toLowerCase();
+            const ps = (captured.police_station || matchedProfile.police_station || '').trim().toLowerCase();
+            const blk = (captured.block || matchedProfile.block || '').trim().toLowerCase();
+            if ((ps && (oldH === ps || oldH.includes(ps))) || (blk && oldH === blk) || oldH.includes('थाना') || oldH.includes('police station')) {
+              matchedProfile.husband_en = '';
+              matchedProfile.husband_hi = '';
+            }
+          }
+
           // UPDATE EXISTING PROFILE (NO DUPLICATE)
           for (const [key, val] of Object.entries(captured)) {
             if (val !== undefined && val !== null && String(val).trim() !== '') {

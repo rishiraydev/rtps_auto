@@ -4,7 +4,9 @@
    ============================================================ */
 
 /* ── Reset & Base ────────────────────────────────────────── */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -65,13 +67,16 @@ body {
 body::-webkit-scrollbar {
   width: 5px;
 }
+
 body::-webkit-scrollbar-track {
   background: transparent;
 }
+
 body::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.1);
   border-radius: 10px;
 }
+
 body::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
@@ -174,8 +179,15 @@ body::-webkit-scrollbar-thumb:hover {
 }
 
 @keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.5;
+  }
 }
 
 /* ── Tab Navigation ──────────────────────────────────────── */
@@ -268,17 +280,18 @@ body::-webkit-scrollbar-thumb:hover {
 
 /* ── Profiles List ───────────────────────────────────────── */
 .profiles-list {
-  padding: 4px 14px 14px;
+  padding: 6px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 380px;
+  gap: 8px;
+  max-height: 390px;
   overflow-y: auto;
 }
 
 .profiles-list::-webkit-scrollbar {
   width: 4px;
 }
+
 .profiles-list::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
@@ -290,6 +303,8 @@ body::-webkit-scrollbar-thumb:hover {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
+  min-height: 58px;
+  flex-shrink: 0;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -351,17 +366,27 @@ body::-webkit-scrollbar-thumb:hover {
 }
 
 .profile-meta {
-  font-size: 10px;
-  color: var(--text-muted);
+  font-size: 11px;
+  color: var(--text-secondary);
   display: flex;
+  align-items: center;
   gap: 8px;
-  margin-top: 2px;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .profile-actions {
   display: flex;
   gap: 3px;
-  opacity: 0;
+  flex-shrink: 0;
+  opacity: 0.7;
   transition: opacity 0.2s;
 }
 
@@ -460,12 +485,29 @@ body::-webkit-scrollbar-thumb:hover {
 }
 
 /* Specific section headers */
-.section-header-residence { border-left: 3px solid #34d399; }
-.section-header-residence svg { color: #34d399; }
-.section-header-income { border-left: 3px solid #fbbf24; }
-.section-header-income svg { color: #fbbf24; }
-.section-header-caste { border-left: 3px solid #fb923c; }
-.section-header-caste svg { color: #fb923c; }
+.section-header-residence {
+  border-left: 3px solid #34d399;
+}
+
+.section-header-residence svg {
+  color: #34d399;
+}
+
+.section-header-income {
+  border-left: 3px solid #fbbf24;
+}
+
+.section-header-income svg {
+  color: #fbbf24;
+}
+
+.section-header-caste {
+  border-left: 3px solid #fb923c;
+}
+
+.section-header-caste svg {
+  color: #fb923c;
+}
 
 .form-row {
   display: flex;
@@ -620,22 +662,38 @@ body::-webkit-scrollbar-thumb:hover {
 .btn-secondary:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
-}
-
-.btn-capture {
-  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
-}
-
-.btn-capture:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.45);
-  background: linear-gradient(135deg, #047857 0%, #059669 50%, #10b981 100%);
-}
-
-.btn-capture:active {
-  transform: translateY(0);
+}
+
+
+
+.btn-capture {
+
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+
+  color: #fff;
+
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+
+}
+
+
+
+.btn-capture:hover {
+
+  transform: translateY(-1px);
+
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.45);
+
+  background: linear-gradient(135deg, #047857 0%, #059669 50%, #10b981 100%);
+
+}
+
+
+
+.btn-capture:active {
+
+  transform: translateY(0);
+
 }
 
 /* ── Toast Notifications ─────────────────────────────────── */
@@ -685,6 +743,7 @@ body::-webkit-scrollbar-thumb:hover {
     opacity: 0;
     transform: translateY(10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -696,6 +755,7 @@ body::-webkit-scrollbar-thumb:hover {
     opacity: 1;
     transform: translateY(0);
   }
+
   to {
     opacity: 0;
     transform: translateY(-10px);

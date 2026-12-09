@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       setVal('f-gender', p.gender || 'Male');
-      setVal('f-salutation', p.salutation || 'Shri');
+      setVal('f-salutation', 'कोई अभिवादन नहीं');
       setVal('f-name-en', p.name_en);
       setVal('f-name-hi', p.name_hi);
       setVal('f-dob', p.dob);
